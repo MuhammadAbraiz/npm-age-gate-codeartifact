@@ -13,7 +13,7 @@ def ago(hours):
 
 
 class Registry:
-    def __init__(self, packages, fail_first=0):
+    def __init__(self, packages, fail_first=0, fail_how="503"):
         self.requests, self.fails = [], fail_first
         outer = self
 
@@ -25,6 +25,18 @@ class Registry:
                     return self.reply(401, {})
                 if outer.fails > 0:
                     outer.fails -= 1
+                    if fail_how == "drop":  # close the connection without replying
+                        self.close_connection = True
+                        return None
+                    if fail_how == "cut off":  # promise 500 bytes, send 1
+                        self.send_response(200)
+                        self.send_header("Content-Length", "500")
+                        self.end_headers()
+                        self.wfile.write(b"{")
+                        self.close_connection = True
+                        return None
+                    if fail_how == "not an object":
+                        return self.reply(200, [])
                     return self.reply(503, {})
                 if name not in packages:
                     return self.reply(404, {"error": "not found"})

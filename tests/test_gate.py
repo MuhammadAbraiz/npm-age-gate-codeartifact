@@ -86,6 +86,35 @@ def test_registry_down_is_not_a_pass(tmp_path):
     assert code == 2 and "registry lookup failed" in out
 
 
+@pytest.mark.parametrize("how", ["drop", "cut off"])
+def test_retries_a_broken_reply_then_passes(how):
+    with Registry({"ms": {"2.1.3": OLD}}, fail_first=2, fail_how=how) as reg:
+        assert run(OURS, ROOT / "fixtures/plain", reg)[0] == 0
+    assert len(reg.requests) == 3
+
+
+@pytest.mark.parametrize("how,requests", [("drop", 3), ("cut off", 3), ("not an object", 1)])
+def test_broken_replies_are_not_too_new(how, requests):
+    with Registry({"ms": {"2.1.3": OLD}}, fail_first=99, fail_how=how) as reg:
+        code, out = run(OURS, ROOT / "fixtures/plain", reg)
+    assert code == 2 and "registry lookup failed" in out and "Traceback" not in out
+    assert len(reg.requests) == requests
+
+
+@pytest.mark.parametrize("change,folder,text", [
+    ({"CODEARTIFACT_NPM_ENDPOINT": None}, "plain", "KeyError"),
+    ({}, None, "FileNotFoundError"),
+    ({"QUARANTINE_HOURS": "0"}, "plain", "must be above 0"),
+], ids=["no endpoint", "no lockfile", "bad window"])
+def test_check_that_cannot_run_exits_2(tmp_path, change, folder, text):
+    env = {"PATH": os.environ["PATH"], "CODEARTIFACT_NPM_ENDPOINT": "http://127.0.0.1:1/",
+           "CODEARTIFACT_AUTH_TOKEN": TOKEN, **change}
+    env = {k: v for k, v in env.items() if v is not None}
+    p = subprocess.run([sys.executable, str(ROOT / OURS)], cwd=ROOT / "fixtures" / folder if folder else tmp_path,
+                       env=env, capture_output=True, text=True)
+    assert p.returncode == 2 and text in p.stdout and "Traceback" not in p.stderr
+
+
 @pytest.mark.parametrize("resolved", [
     "https://example.com/ms/-/ms-2.1.3.tgz", "git+ssh://git@github.com/vercel/ms.git#abc",
     "http://registry.npmjs.org/ms/-/ms-2.1.3.tgz", "https://registry.npmjs.org/other/-/other-2.1.3.tgz",

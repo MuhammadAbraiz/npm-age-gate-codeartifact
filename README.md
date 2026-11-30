@@ -28,7 +28,7 @@ Then run `python3 gate.py` before `npm ci`.
 |---|---|
 | 0 | every package version it checked is old enough |
 | 1 | at least one is too new |
-| 2 | at least one couldn't be checked |
+| 2 | at least one couldn't be checked, or the check itself couldn't run |
 
 Any exit code except 0 should fail the build. There's no exception list. Bundled packages are counted but not looked up.
 
@@ -41,6 +41,8 @@ Any exit code except 0 should fail the build. There's no exception list. Bundled
 ## Limits
 
 **Not tested on real CodeArtifact**, other npm versions, or Yarn and pnpm lockfiles. Publish times in the tests come from
-a local registry. An old package can still be malicious. Saved output is in `results/`.
+a local registry. An old package can still be malicious. Saved output is in `results/`. `gate-tests.txt` is from the
+current code. The other files are from before a fix to how `gate.py` handles broken registry replies and its own errors.
+Reruns of the comparison and emulator check gave the same results. The fix doesn't affect the npm test.
 
 MIT licence.

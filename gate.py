@@ -3,7 +3,8 @@
 
 Run it before `npm ci`. It doesn't change the lockfile.
   CODEARTIFACT_NPM_ENDPOINT, CODEARTIFACT_AUTH_TOKEN, QUARANTINE_HOURS (default 72)
-Exit codes: 0 = all checked and old enough, 1 = too new, 2 = something couldn't be checked.
+Exit codes: 0 = all checked and old enough, 1 = too new, 2 = something couldn't be checked,
+or the check itself couldn't run.
 """
 import json
 import os
@@ -12,6 +13,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from http.client import HTTPException
 from urllib.parse import quote, unquote, urlparse
 
 
@@ -50,11 +52,14 @@ def fetch_times(endpoint, token, name, tries=3):
     for attempt in range(1, tries + 1):
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                return json.load(resp).get("time") or {}
+                data = json.load(resp)
+            if not isinstance(data, dict):
+                raise ValueError("the registry's reply isn't a JSON object")
+            return data.get("time") or {}
         except urllib.error.HTTPError as e:
             if e.code < 500 and e.code != 429 or attempt == tries:
                 raise
-        except (urllib.error.URLError, TimeoutError):
+        except (OSError, HTTPException):  # URLError, timeouts, dropped connections and cut-off replies
             if attempt == tries:
                 raise
         time.sleep(attempt)
@@ -64,7 +69,7 @@ def main(lock_path="package-lock.json"):
     endpoint, token = os.environ["CODEARTIFACT_NPM_ENDPOINT"], os.environ["CODEARTIFACT_AUTH_TOKEN"]
     hours = int(os.environ.get("QUARANTINE_HOURS", "72"))
     if hours <= 0:
-        raise SystemExit("QUARANTINE_HOURS must be above 0")
+        raise ValueError("QUARANTINE_HOURS must be above 0")
     with open(lock_path) as f:
         lock = json.load(f)
     # npm swaps registry.npmjs.org for the configured registry by default (replace-registry-host).
@@ -77,7 +82,7 @@ def main(lock_path="package-lock.json"):
         if name not in cache:
             try:
                 cache[name] = fetch_times(endpoint, token, name)
-            except (urllib.error.URLError, TimeoutError, ValueError) as e:
+            except (OSError, HTTPException, ValueError) as e:
                 cache[name] = e
         times = cache[name]
         if isinstance(times, Exception):
@@ -101,5 +106,13 @@ def main(lock_path="package-lock.json"):
     return 2 if problems else 1 if too_new else 0
 
 
+def run(*args):
+    try:
+        return main(*args)
+    except Exception as e:  # Python's own exit code for a crash is 1, which means "too new" here
+        print(f"ERROR    the check couldn't run: {type(e).__name__}: {e}")
+        return 2
+
+
 if __name__ == "__main__":
-    sys.exit(main(*sys.argv[1:]))
+    sys.exit(run(*sys.argv[1:]))
