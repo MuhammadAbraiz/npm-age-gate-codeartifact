@@ -1,0 +1,7 @@
+npm 10.9.8. ms@2.1.3 was published on 2020-12-08.
+--- npm ci --before=2019-01-01, normal lockfile
+added 1 package in 374ms
+npm exit 0
+--- same lockfile without its resolved URL
+npm error code ETARGET
+npm exit 1

@@ -1,0 +1,67 @@
+## create-domain
+Active
+exit=0
+## create-repository
+npm-store
+exit=0
+## external-connection
+AVAILABLE
+exit=0
+## endpoint
+https://127.0.0.1:9297/_aws/codeartifact/us-west-2/ipv4/age-gate-ACCOUNT/npm/npm-store/
+exit=0
+token received: yes
+## external package through the npm connection
+{"error":"Package not found in repository. Package = {format=npm, name=ms}"} status 404
+## publish demo packages to the emulator
+publish agedemo-leaf@1.0.0 exit=0
+publish agedemo-leaf@2.0.0 exit=0
+publish agedemo-parent@1.0.0 exit=0
+publish @agedemo/scoped@1.0.0 exit=0
+## publish times the endpoint returns
+{"1.0.0":"2026-11-30T03:08:52.945638Z","2.0.0":"2026-11-30T03:08:53.439129Z","created":"2026-11-30T03:08:52.945638Z","modified":"2026-11-30T03:08:53.439129Z"}
+## status for each name form
+agedemo-leaf -> 200
+agedemo-parent/node_modules/agedemo-leaf -> 404
+@agedemo/scoped -> 400
+@agedemo%2Fscoped -> 200
+## lockfile: nested
+npm exit=0
+   node_modules/agedemo-leaf  2.0.0 https://127.0.0.1:9297/_aws/codeartifact/us-west-2/ipv4/age-gate-ACCOUNT/npm/npm-store/agedemo-leaf/-/agedemo-leaf-2.0.0.tgz
+   node_modules/agedemo-parent  1.0.0 https://127.0.0.1:9297/_aws/codeartifact/us-west-2/ipv4/age-gate-ACCOUNT/npm/npm-store/agedemo-parent/-/agedemo-parent-1.0.0.tgz
+   node_modules/agedemo-parent/node_modules/agedemo-leaf  1.0.0 https://127.0.0.1:9297/_aws/codeartifact/us-west-2/ipv4/age-gate-ACCOUNT/npm/npm-store/agedemo-leaf/-/agedemo-leaf-1.0.0.tgz
+-- AWS script
+  File "/usr/lib/python3.12/urllib/request.py", line 639, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 404: Not Found
+exit=1
+-- gate.py
+3 package versions found, 3 too new, 0 problems, 0 bundled copies skipped, window 72h
+TOO NEW  agedemo-leaf@1.0.0 (node_modules/agedemo-parent/node_modules/agedemo-leaf): published 0h ago
+TOO NEW  agedemo-leaf@2.0.0 (node_modules/agedemo-leaf): published 0h ago
+TOO NEW  agedemo-parent@1.0.0 (node_modules/agedemo-parent): published 0h ago
+exit=1
+## lockfile: alias
+npm exit=0
+   node_modules/other-name agedemo-leaf 2.0.0 https://127.0.0.1:9297/_aws/codeartifact/us-west-2/ipv4/age-gate-ACCOUNT/npm/npm-store/agedemo-leaf/-/agedemo-leaf-2.0.0.tgz
+-- AWS script
+  File "/usr/lib/python3.12/urllib/request.py", line 639, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 404: Not Found
+exit=1
+-- gate.py
+1 package versions found, 1 too new, 0 problems, 0 bundled copies skipped, window 72h
+TOO NEW  agedemo-leaf@2.0.0 (node_modules/other-name): published 0h ago
+exit=1
+## lockfile: scoped
+npm exit=0
+   node_modules/@agedemo/scoped  1.0.0 https://127.0.0.1:9297/_aws/codeartifact/us-west-2/ipv4/age-gate-ACCOUNT/npm/npm-store/@agedemo/scoped/-/scoped-1.0.0.tgz
+-- AWS script
+  File "/usr/lib/python3.12/urllib/request.py", line 639, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 400: Bad Request
+exit=1
+-- gate.py
+1 package versions found, 1 too new, 0 problems, 0 bundled copies skipped, window 72h
+TOO NEW  @agedemo/scoped@1.0.0 (node_modules/@agedemo/scoped): published 0h ago
+exit=1

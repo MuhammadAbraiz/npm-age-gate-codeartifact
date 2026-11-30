@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.pytest_cache/
+vendor/
+node_modules/
+results/raw/

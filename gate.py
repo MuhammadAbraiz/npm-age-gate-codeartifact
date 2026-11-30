@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Fail a build if a package in package-lock.json is too new, or if its age can't be checked.
+
+Run it before `npm ci`. It doesn't change the lockfile.
+  CODEARTIFACT_NPM_ENDPOINT, CODEARTIFACT_AUTH_TOKEN, QUARANTINE_HOURS (default 72)
+Exit codes: 0 = all checked and old enough, 1 = too new, 2 = something couldn't be checked.
+"""
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from urllib.parse import quote, unquote, urlparse
+
+
+def packages_to_check(lock, registry_hosts):
+    """Return ({(name, version): [paths]}, [problems], number of bundled copies)."""
+    if lock.get("lockfileVersion") not in (2, 3) or "packages" not in lock:
+        return {}, [f"lockfileVersion {lock.get('lockfileVersion')} is not supported; use 2 or 3"], 0
+    found, problems, bundled = {}, [], 0
+    for path, info in lock["packages"].items():
+        # "" is the project. Links and paths without node_modules are local workspaces.
+        if "node_modules/" not in path or info.get("link"):
+            continue
+        if info.get("inBundle"):  # shipped inside its parent's tarball, so the parent's age covers it
+            bundled += 1
+            continue
+        # `name` is set when the folder name isn't the package name (an npm alias).
+        name = info.get("name") or path.rsplit("node_modules/", 1)[1]
+        version = info.get("version")
+        if not version:
+            problems.append(f"{path}: no version")
+            continue
+        resolved = info.get("resolved")
+        if resolved:
+            url = urlparse(resolved)
+            tarball = f"/{name}/-/{name.rsplit('/', 1)[-1]}-{version}.tgz"
+            if url.scheme != "https" or url.hostname not in registry_hosts or not unquote(url.path).endswith(tarball):
+                problems.append(f"{path}: doesn't resolve to {name}@{version} in an allowed registry")
+                continue
+        found.setdefault((name, version), []).append(path)
+    return found, problems, bundled
+
+
+def fetch_times(endpoint, token, name, tries=3):
+    url = f"{endpoint.rstrip('/')}/{quote(name, safe='@')}"  # @scope/name -> @scope%2Fname
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+    for attempt in range(1, tries + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return json.load(resp).get("time") or {}
+        except urllib.error.HTTPError as e:
+            if e.code < 500 and e.code != 429 or attempt == tries:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == tries:
+                raise
+        time.sleep(attempt)
+
+
+def main(lock_path="package-lock.json"):
+    endpoint, token = os.environ["CODEARTIFACT_NPM_ENDPOINT"], os.environ["CODEARTIFACT_AUTH_TOKEN"]
+    hours = int(os.environ.get("QUARANTINE_HOURS", "72"))
+    if hours <= 0:
+        raise SystemExit("QUARANTINE_HOURS must be above 0")
+    with open(lock_path) as f:
+        lock = json.load(f)
+    # npm swaps registry.npmjs.org for the configured registry by default (replace-registry-host).
+    hosts = {"registry.npmjs.org", urlparse(endpoint).hostname}
+    found, problems, bundled = packages_to_check(lock, hosts)
+    now = datetime.now(timezone.utc)
+    cutoff, too_new, cache = now - timedelta(hours=hours), [], {}
+    for (name, version), paths in sorted(found.items()):
+        where = f"{name}@{version} ({', '.join(paths)})"
+        if name not in cache:
+            try:
+                cache[name] = fetch_times(endpoint, token, name)
+            except (urllib.error.URLError, TimeoutError, ValueError) as e:
+                cache[name] = e
+        times = cache[name]
+        if isinstance(times, Exception):
+            problems.append(f"{where}: registry lookup failed: {times}")
+            continue
+        try:
+            published = datetime.fromisoformat(times[version].replace("Z", "+00:00"))
+            if published.tzinfo is None:
+                raise ValueError
+        except (KeyError, AttributeError, TypeError, ValueError):
+            problems.append(f"{where}: no usable publish time")
+            continue
+        if published > cutoff:
+            too_new.append(f"{where}: published {(now - published).total_seconds() / 3600:.0f}h ago")
+    print(f"{len(found)} package versions found, {len(too_new)} too new, {len(problems)} problems, "
+          f"{bundled} bundled copies skipped, window {hours}h")
+    for line in too_new:
+        print("TOO NEW ", line)
+    for line in problems:
+        print("UNKNOWN ", line)
+    return 2 if problems else 1 if too_new else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(*sys.argv[1:]))

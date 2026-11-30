@@ -1,0 +1,28 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- npm-age-gate-codeartifact/.venv/bin/python
+rootdir: npm-age-gate-codeartifact
+collecting ... collected 21 items
+
+tests/test_gate.py::test_same_lockfile[top level, old] PASSED            [  4%]
+tests/test_gate.py::test_same_lockfile[top level, too new] PASSED        [  9%]
+tests/test_gate.py::test_same_lockfile[scoped, too new] PASSED           [ 14%]
+tests/test_gate.py::test_same_lockfile[nested, all old] PASSED           [ 19%]
+tests/test_gate.py::test_same_lockfile[nested, too new] PASSED           [ 23%]
+tests/test_gate.py::test_same_lockfile[alias, too new, alias name not in registry] PASSED [ 28%]
+tests/test_gate.py::test_same_lockfile[alias, too new, old package has the alias name] PASSED [ 33%]
+tests/test_gate.py::test_same_lockfile[no publish time] PASSED           [ 38%]
+tests/test_gate.py::test_same_lockfile[v1 lockfile, too new] PASSED      [ 42%]
+tests/test_gate.py::test_workspace_dependency PASSED                     [ 47%]
+tests/test_gate.py::test_scoped_name_is_encoded PASSED                   [ 52%]
+tests/test_gate.py::test_retries_503_then_passes PASSED                  [ 57%]
+tests/test_gate.py::test_registry_down_is_not_a_pass PASSED              [ 61%]
+tests/test_gate.py::test_download_that_does_not_match_is_a_problem[other host] PASSED [ 66%]
+tests/test_gate.py::test_download_that_does_not_match_is_a_problem[git] PASSED [ 71%]
+tests/test_gate.py::test_download_that_does_not_match_is_a_problem[http] PASSED [ 76%]
+tests/test_gate.py::test_download_that_does_not_match_is_a_problem[other package] PASSED [ 80%]
+tests/test_gate.py::test_download_that_does_not_match_is_a_problem[other version] PASSED [ 85%]
+tests/test_gate.py::test_download_that_does_not_match_is_a_problem[local file] PASSED [ 90%]
+tests/test_gate.py::test_codeartifact_style_path_is_accepted PASSED      [ 95%]
+tests/test_gate.py::test_bundled_copy_is_counted PASSED                  [100%]
+
+============================= 21 passed in 19.46s ==============================

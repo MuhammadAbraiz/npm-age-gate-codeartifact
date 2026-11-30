@@ -1,0 +1,7 @@
+lockfile contains               should  AWS sample        gate.py
+top-level package, 1h old       stop    exit 1            exit 1
+nested package, all old         pass    exit 1 (crash)    exit 0
+nested package, 1h old          stop    exit 1 (crash)    exit 1
+alias to a 1h-old package       stop    exit 0            exit 1
+workspace dependency, 1h old    stop    exit 0            exit 1
+no publish time                 stop    exit 0            exit 2
