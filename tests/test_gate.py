@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from gate import packages_to_check
+from gate import check_endpoint, packages_to_check
 from registry import TOKEN, Registry, ago
 
 ROOT = Path(__file__).parent.parent
@@ -139,3 +139,29 @@ def test_bundled_copy_is_counted():
     lock = json.loads((ROOT / "fixtures/plain/package-lock.json").read_text())
     lock["packages"]["node_modules/ms/node_modules/b"] = {"version": "1.0.0", "inBundle": True}
     assert packages_to_check(lock, HOSTS)[2] == 1
+
+
+def test_token_is_not_sent_to_another_site_after_a_redirect():
+    with Registry({"ms": {"2.1.3": OLD}}) as other, Registry({}, redirect_to=other.url) as reg:
+        code, out = run(OURS, ROOT / "fixtures/plain", reg)
+    assert other.requests == []  # the other site got no request, so it can't have the token
+    assert code == 2 and "redirected to a different site" in out
+    assert len(reg.requests) == 1
+
+
+def test_redirect_on_the_same_site_still_works():
+    with Registry({"ms": {"2.1.3": OLD}}, redirect_to="self") as reg:
+        code, out = run(OURS, ROOT / "fixtures/plain", reg)
+    assert code == 0 and reg.requests == ["/ms", "/moved/ms"], out
+
+
+@pytest.mark.parametrize("endpoint", ["http://example.com/npm/repo/", "http://127.0.0.1.example.com/", "ftp://127.0.0.1/"],
+                         ids=["http", "lookalike host", "ftp"])
+def test_endpoint_must_use_https_unless_it_is_this_machine(endpoint):
+    with pytest.raises(ValueError, match="must use HTTPS"):
+        check_endpoint(endpoint)
+
+
+def test_https_and_local_test_endpoints_are_allowed():
+    check_endpoint("https://example.com/npm/repo/")
+    check_endpoint("http://127.0.0.1:4873/")

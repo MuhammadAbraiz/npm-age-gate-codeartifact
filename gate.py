@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Fail a build if a package in package-lock.json is too new, or if its age can't be checked.
+"""EXPERIMENTAL: not tested on real CodeArtifact. Don't rely on it to protect a real build.
 
-Run it before `npm ci`. It doesn't change the lockfile.
+Fails if a package in package-lock.json is too new, or if its age can't be checked. It doesn't change the lockfile.
+It doesn't check which registry `npm ci` uses. npm could get a package from a different registry than the one that
+gave the publish time. It doesn't require `resolved` or `integrity` either, and checks only the host and the end of
+the path in `resolved`, not which repository it points to.
   CODEARTIFACT_NPM_ENDPOINT, CODEARTIFACT_AUTH_TOKEN, QUARANTINE_HOURS (default 72)
 Exit codes: 0 = all checked and old enough, 1 = too new, 2 = something couldn't be checked,
 or the check itself couldn't run.
@@ -46,12 +49,35 @@ def packages_to_check(lock, registry_hosts):
     return found, problems, bundled
 
 
+def site(url):
+    u = urlparse(url)
+    return u.scheme, u.hostname, u.port or {"https": 443, "http": 80}.get(u.scheme)
+
+
+class SameSiteRedirects(urllib.request.HTTPRedirectHandler):
+    """urllib sends the token again when it follows a redirect, so never follow one to a different site."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if site(newurl) != site(req.full_url):
+            raise urllib.error.HTTPError(req.full_url, code, "redirected to a different site", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+OPENER = urllib.request.build_opener(SameSiteRedirects)
+
+
+def check_endpoint(endpoint):
+    """The token must not be sent unencrypted. Plain HTTP is only for tests on this machine."""
+    scheme, host, _ = site(endpoint)
+    if not host or not (scheme == "https" or scheme == "http" and host == "127.0.0.1"):
+        raise ValueError("CODEARTIFACT_NPM_ENDPOINT must use HTTPS")
+
+
 def fetch_times(endpoint, token, name, tries=3):
     url = f"{endpoint.rstrip('/')}/{quote(name, safe='@')}"  # @scope/name -> @scope%2Fname
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
     for attempt in range(1, tries + 1):
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with OPENER.open(req, timeout=30) as resp:
                 data = json.load(resp)
             if not isinstance(data, dict):
                 raise ValueError("the registry's reply isn't a JSON object")
@@ -67,6 +93,7 @@ def fetch_times(endpoint, token, name, tries=3):
 
 def main(lock_path="package-lock.json"):
     endpoint, token = os.environ["CODEARTIFACT_NPM_ENDPOINT"], os.environ["CODEARTIFACT_AUTH_TOKEN"]
+    check_endpoint(endpoint)
     hours = int(os.environ.get("QUARANTINE_HOURS", "72"))
     if hours <= 0:
         raise ValueError("QUARANTINE_HOURS must be above 0")

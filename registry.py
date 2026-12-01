@@ -13,14 +13,22 @@ def ago(hours):
 
 
 class Registry:
-    def __init__(self, packages, fail_first=0, fail_how="503"):
-        self.requests, self.fails = [], fail_first
+    def __init__(self, packages, fail_first=0, fail_how="503", redirect_to=None):
+        self.requests, self.tokens, self.fails = [], [], fail_first
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 outer.requests.append(self.path)
-                name = unquote(self.path.lstrip("/"))
+                outer.tokens.append(self.headers.get("Authorization"))
+                if redirect_to and not self.path.startswith("/moved/"):
+                    self.send_response(302)
+                    self.send_header("Location", (redirect_to if redirect_to != "self" else outer.url + "moved/")
+                                     + self.path.lstrip("/"))
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return None
+                name = unquote(self.path.removeprefix("/moved").lstrip("/"))
                 if self.headers.get("Authorization") != f"Bearer {TOKEN}":
                     return self.reply(401, {})
                 if outer.fails > 0:
