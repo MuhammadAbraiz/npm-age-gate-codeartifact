@@ -1,6 +1,6 @@
 # npm age gate for CodeArtifact
 
-Tests AWS's sample npm package age check on lockfiles made by npm, and includes a fixed version.
+I tested AWS's sample npm package age check on lockfiles made by npm, then wrote a version that fixes the problems I found.
 `gate.py` reads `package-lock.json` (version 2 or 3) and fails the build if a package version is too new or can't be checked.
 
 ## Run the tests
@@ -15,7 +15,7 @@ python3 scripts/compare.py
 scripts/npm_ci_check.sh     # downloads ms@2.1.3 into a temp folder, with install scripts off
 ```
 
-AWS's script isn't copied into this repo. The fetch step fails if AWS has changed it since 2026-11-30.
+I didn't copy AWS's script into this repo. The fetch step fails if AWS has changed it since 2026-11-30.
 Some tests record AWS's script making mistakes. A passing test means the script still gives that result,
 not that the result is right.
 
@@ -38,11 +38,19 @@ Any exit code except 0 should fail the build. There's no exception list. Bundled
 `127.0.0.1`. Set `EMULATOR_ENV` to a file that sets `EMU_HOME`, `EMU_BIN`, `EMU_FILES`, `EMU_PORT`, the Region and the
 `AWS_*` settings for the emulator. Results are for emulator 1.0.826. Its npm connection didn't fetch public packages.
 
+## Cost and cleanup
+
+Nothing here creates resources in a real AWS account, so there's nothing to clean up on AWS. The npm check deletes its temp folder. The emulator
+check deletes its work folder and stops the emulator, but keeps its output in `results/raw/`. To remove the local files,
+delete `.venv/`, `vendor/` and `results/raw/`. If you use the gate with your own CodeArtifact repository, AWS's normal charges apply.
+
 ## Limits
 
-**Not tested on real CodeArtifact**, other npm versions, or Yarn and pnpm lockfiles. Publish times in the tests come from
+**I haven't tested this on real CodeArtifact**, other npm versions, or Yarn and pnpm lockfiles. Publish times in the tests come from
 a local registry. An old package can still be malicious. Saved output is in `results/`. `gate-tests.txt` is from the
 current code. The other files are from before a fix to how `gate.py` handles broken registry replies and its own errors.
 Reruns of the comparison and emulator check gave the same results. The fix doesn't affect the npm test.
 
-MIT licence.
+## Licence
+
+[MIT](LICENSE), Abraiz Bashir.
